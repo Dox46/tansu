@@ -41,6 +41,6 @@ Open an [issue](https://github.com/Dox46/tansu/issues). Say which system you use
 
 ## Licence
 
-Tansu is free to download and use, on any number of your own computers, for personal or professional use. It is not open source: its source code is not public, and it may not be redistributed or modified. See [LICENSE](LICENSE). The open-source components it includes keep their own licences; they are listed in the app (Settings, "Licences").
+Tansu is free and open source under the [GNU General Public License v3.0 or later](LICENSE). The source code is at [Dox46/tansu-source](https://github.com/Dox46/tansu-source). The open-source components it includes keep their own licences; they are listed in the app (Settings, "Licences").
 
-© 2026 Dox46. All rights reserved.
+© 2026 Dox46
