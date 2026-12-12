@@ -117,6 +117,8 @@
     if (label && text) label.textContent = text;
     if (os === "mobile" || os === "other") el.href = "#download";
   });
+  // No file to name on a phone or an unknown system: no version line under the button.
+  if (os === "mobile" || os === "other") document.querySelectorAll("[data-dl-meta]").forEach((el) => el.remove());
   document.querySelectorAll("[data-req]").forEach((el) => {
     const text = el.dataset[os] || el.dataset.other;
     if (text) el.textContent = text;
@@ -200,18 +202,45 @@
     if (hero) document.querySelectorAll("[data-dl]").forEach((el) => (el.href = hero.browser_download_url));
 
     const tag = String(release.tag_name || "").replace(/^v/i, "");
+    // A release can carry older files for some systems (macOS and Linux may lag
+    // behind Windows): each file says its own version, read from its name.
+    const verOf = (asset) => ((/(\d+\.\d+\.\d+)/.exec(asset.name) || [])[1] || tag);
+    const fmt = (opts) => {
+      try { return new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, opts).format(new Date(release.published_at)); }
+      catch (_) { return ""; }
+    };
+    const short = release.published_at ? fmt({ day: "numeric", month: "short", year: "numeric" }) : "";
+    const long = release.published_at ? fmt({ day: "numeric", month: "long", year: "numeric" }) : "";
+    const describe = (el, asset, extra) => {
+      const v = verOf(asset);
+      el.textContent = (v === tag ? el.dataset.template : el.dataset.templateOld)
+        .replace("{v}", v).replace("{s}", mb(asset.size)).replace("{d}", extra.d || "")
+        .replace(/\s*·\s*$/, "");
+    };
+    if (hero) document.querySelectorAll("[data-dl-meta]").forEach((el) => describe(el, hero, { d: short }));
+    document.querySelectorAll("[data-ver]").forEach((el) => {
+      const asset = found[el.dataset.ver];
+      if (asset) describe(el, asset, { d: long });
+    });
     const version = document.querySelector("[data-version]");
     if (version && tag) {
       let date = "";
       if (release.published_at) {
         try {
-          date = new Intl.DateTimeFormat(lang, { year: "numeric", month: "long", day: "numeric" }).format(new Date(release.published_at));
+          date = new Intl.DateTimeFormat(lang === "en" ? "en-GB" : lang, { year: "numeric", month: "long", day: "numeric" }).format(new Date(release.published_at));
         } catch (_) { /* keep it empty */ }
       }
       version.textContent = (version.dataset.template || "Version {v}")
         .replace("{v}", tag)
         .replace("{d}", date)
         .replace(/\s*[·,]\s*$/, "");
+      if (version.dataset.linkText) {
+        const all = document.createElement("a");
+        all.href = "https://github.com/Dox46/tansu/releases";
+        all.textContent = version.dataset.linkText;
+        if (lang !== "en") all.hreflang = "en";
+        version.append(" · ", all);
+      }
       version.hidden = false;
     }
   };
@@ -221,6 +250,27 @@
       .then((r) => (r.ok ? r.json() : null))
       .then(fill)
       .catch(() => { /* no release yet, offline or rate limited: the links go to the releases page */ });
+  }
+
+  // After a click on a file: what to do next, for that system (the download itself goes on).
+  const done = document.getElementById("dl-done");
+  if (done) {
+    const close = () => { done.hidden = true; done.classList.remove("is-open"); };
+    const sys = (el) => {
+      const k = el.dataset.asset || os;
+      return k === "deb" ? "linux" : k === "mac-intel" ? "mac" : k;
+    };
+    document.addEventListener("click", (e) => {
+      const el = e.target.closest("[data-dl], [data-asset]");
+      if (!el || !/\/releases\/download\//.test(el.href)) return;   // the releases page: GitHub explains
+      const which = sys(el);
+      done.querySelectorAll("[data-for]").forEach((ol) => (ol.hidden = ol.dataset.for !== which));
+      done.hidden = false;
+      requestAnimationFrame(() => done.classList.add("is-open"));
+    });
+    done.querySelector(".dl-close").addEventListener("click", close);
+    done.querySelector(".dl-more a").addEventListener("click", close);
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && !done.hidden) close(); });
   }
 
   // Links without a found file keep pointing at the releases page.
@@ -287,5 +337,42 @@
       stage.style.setProperty("--py", (y * -0.06).toFixed(1) + "px");
     };
     window.addEventListener("scroll", () => { if (!ticking) { ticking = true; requestAnimationFrame(drift); } }, { passive: true });
+  }
+
+  // Hero: a search typed live, then its files. Wide screens only; still when motion is reduced.
+  const demo = document.querySelector(".hero-demo");
+  if (demo && demo.dataset.demo) {
+    const runs = JSON.parse(demo.dataset.demo);
+    const qEl = demo.querySelector(".hd-q");
+    const list = demo.querySelector(".hd-list");
+    const ICONS = {
+      pdf: ["#e5877a", '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/>'],
+      doc: ["#8ab4f8", '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M16 13H8"/><path d="M16 17H8"/>'],
+      mail: ["#c3b3f0", '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>'],
+      img: ["#f0a3c8", '<rect width="18" height="18" x="3" y="3" rx="2"/><circle cx="9" cy="9" r="2"/><path d="m21 15-3.09-3.09a2 2 0 0 0-2.82 0L6 21"/>'],
+      sheet: ["#8fd3ab", '<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/><path d="M15 3v18"/>'],
+    };
+    const row = ([kind, name, snip]) => {
+      const [color, paths] = ICONS[kind] || ICONS.doc;
+      const li = document.createElement("li");
+      li.innerHTML = `<span class="hd-ico" style="color:${color}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${paths}</svg></span><span class="hd-name"></span><span class="hd-snip">${snip}</span>`;
+      li.querySelector(".hd-name").textContent = name;
+      return li;
+    };
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const show = (run) => { qEl.textContent = run.q; list.replaceChildren(...run.r.map(row)); list.querySelectorAll("li").forEach((li) => li.classList.add("in")); };
+    if (reduceMotion.matches) show(runs[0]);
+    else (async () => {
+      for (let i = 0; ; i = (i + 1) % runs.length) {
+        const run = runs[i];
+        list.replaceChildren(); qEl.textContent = "";
+        for (const ch of run.q) { qEl.textContent += ch; await wait(55 + Math.random() * 45); }
+        await wait(260);
+        const items = run.r.map(row); list.replaceChildren(...items);
+        for (const li of items) { await wait(90); li.classList.add("in"); }
+        await wait(3600);
+        while (document.hidden) await wait(500);
+      }
+    })();
   }
 })();
